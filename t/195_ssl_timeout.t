@@ -14,8 +14,6 @@ use HTTP::Tiny;
 plan skip_all => "Only run if HTTP::Tiny->can_ssl()"
   unless HTTP::Tiny->can_ssl;
 
-our $TODO = "reads from a TLS socket block without a timeout";
-
 like( post_to("never_answer")->{content},
     qr/^Timed out while waiting for socket to become ready for reading/,
     "HTTP::Tiny returns a timeout error when the server goes silent after the TLS handshake" );
@@ -24,12 +22,9 @@ like( post_to("send_partial_record")->{content},
     qr/^Timed out while waiting for socket to become ready for reading/,
     "HTTP::Tiny returns a timeout error when the server goes silent in the middle of a TLS record" );
 
-$TODO = "writes to a TLS socket block without a timeout";
 like( post_to( "never_read", { content => "x" x 20_000_000 } )->{content},
     qr/^Timed out while waiting for socket to become ready for writing/,
      "HTTP::Tiny returns a timeout error when the server doesn't read the request" );
-
-undef $TODO;
 
 is( post_to( "reset", { data_callback => sub { sleep 2 } } )->{status},
     200, "HTTP::Tiny returns a complete response when the server resets the connection after it" );

@@ -1092,7 +1092,7 @@ package
 use strict;
 use warnings;
 
-use Errno      qw[EINTR EPIPE];
+use Errno      qw[EAGAIN EINTR EPIPE EWOULDBLOCK];
 use IO::Socket qw[SOCK_STREAM];
 use Socket     qw[SOL_SOCKET SO_KEEPALIVE TCP_NODELAY IPPROTO_TCP];
 
@@ -1201,6 +1201,7 @@ sub start_ssl {
     # to a proxy, we shut down any existing SSL before attempting
     # the handshake
     if ( ref($self->{fh}) eq 'IO::Socket::SSL' ) {
+        $self->{fh}->blocking(1);
         unless ( $self->{fh}->stop_SSL ) {
             my $ssl_err = IO::Socket::SSL->errstr;
             die(qq/Error halting prior SSL connection: $ssl_err/);
@@ -1221,11 +1222,19 @@ sub start_ssl {
         my $ssl_err = IO::Socket::SSL->errstr;
         die(qq/SSL connection failed for $host: $ssl_err\n/);
     }
+
+    # Don't block in reads and writes, because select(2) also reports a socket
+    # as ready for parts of the TLS stream that don't contain any data for us
+    # yet, and a blocking read would then wait for the rest without a timeout.
+    $self->{fh}->blocking(0);
 }
 
 sub close {
     @_ == 1 || die(q/Usage: $handle->close()/ . "\n");
     my ($self) = @_;
+    # Let the TLS shutdown block, because a non-blocking one fails when the
+    # server has already reset the connection.
+    $self->{fh}->blocking(1) if ref($self->{fh}) eq 'IO::Socket::SSL';
     CORE::close($self->{fh})
       or die(qq/Could not close socket: '$!'\n/);
 }
@@ -1256,7 +1265,7 @@ sub write {
         elsif ($! == EPIPE) {
             die(qq/Socket closed by remote server: $!\n/);
         }
-        elsif ($! != EINTR) {
+        elsif ($! != EINTR && $! != EAGAIN && $! != EWOULDBLOCK) {
             if ($self->{fh}->can('errstr')){
                 my $err = $self->{fh}->errstr();
                 die (qq/Could not write to SSL socket: '$err'\n /);
@@ -1296,7 +1305,7 @@ sub read {
             last unless $r;
             $len -= $r;
         }
-        elsif ($! != EINTR) {
+        elsif ($! != EINTR && $! != EAGAIN && $! != EWOULDBLOCK) {
             if ($self->{fh}->can('errstr')){
                 my $err = $self->{fh}->errstr();
                 die (qq/Could not read from SSL socket: '$err'\n /);
@@ -1329,7 +1338,7 @@ sub readline {
         if (defined $r) {
             last unless $r;
         }
-        elsif ($! != EINTR) {
+        elsif ($! != EINTR && $! != EAGAIN && $! != EWOULDBLOCK) {
             if ($self->{fh}->can('errstr')){
                 my $err = $self->{fh}->errstr();
                 die (qq/Could not read from SSL socket: '$err'\n /);
