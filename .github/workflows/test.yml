@@ -123,7 +123,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: ~/.perl-cpm
-          key: cpm-${{ job.container }}
+          key: cpm-${{ matrix.image.image }}
       - name: Setup local::lib
         run: |
           mkdir -p "$RUNNER_TEMP/perl5/bin"
@@ -183,7 +183,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: ~/.perl-cpm
-          key: cpm-${{ job.container }}
+          key: cpm-${{ fromJSON(needs.perl-images.outputs.last-image).image }}
       - name: Setup local::lib
         run: |
           mkdir -p "$RUNNER_TEMP/perl5/bin"
